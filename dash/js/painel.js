@@ -11,6 +11,90 @@ const azuis = ['developer', 'staff', 'verified'];
 const acao = (label, onclick, tipo = 'line') =>
   el('button', { type: 'button', class: 'btn btn--small btn--' + tipo, onclick }, label);
 
+function aguardarRoblox(botao, mensagem) {
+  const giro = icon('refresh');
+  botao.disabled = true;
+  botao.setAttribute('aria-busy', 'true');
+  mount(botao, giro, mensagem);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    giro.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
+      duration: 900,
+      iterations: Infinity
+    });
+}
+
+function chaveStudio(token) {
+  const aviso = el(
+    'p',
+    { role: 'status' },
+    'O Studio vai acessar o chat Global real. Os servidores conectados verão suas mensagens, nome de exibição, usuário e avatar. Gerar outra chave encerra a sessão anterior.'
+  );
+  const campo = el('input', {
+    class: 'inp',
+    'aria-label': 'Chave do Studio',
+    readonly: true,
+    autocomplete: 'off',
+    spellcheck: 'false'
+  });
+  const fechar = () => pop.close();
+  const gerar = acao('Gerar chave', solicitar, 'fill');
+  const acoes = flex('acoes', gerar, acao('Cancelar', fechar));
+  let prazo;
+  function limpar() {
+    clearTimeout(prazo);
+    campo.value = '';
+    campo.remove();
+    window.removeEventListener('pagehide', sair);
+    window.removeEventListener('popstate', sair);
+  }
+  function sair() {
+    if (pop.contains(aviso)) fechar();
+    limpar();
+  }
+  function visivel() {
+    return isCurrent(token) && pop.open && pop.contains(aviso);
+  }
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(campo.value);
+      if (visivel() && campo.value) aviso.textContent = 'Chave copiada. Cole no app Global da ilha. Não compartilhe.';
+    } catch {
+      if (!visivel() || !campo.value) return;
+      campo.select();
+      aviso.textContent = 'Copie a chave selecionada e cole no app Global da ilha.';
+    }
+  }
+  async function solicitar() {
+    if (!visivel() || gerar.disabled) return;
+    aguardarRoblox(gerar, 'Gerando…');
+    try {
+      const { chave } = await apiRequest('/dash/perfil/ilha', { method: 'POST', body: {} });
+      if (!visivel()) return;
+      if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(chave)) throw new Error();
+      campo.value = chave;
+      aviso.textContent = 'Cole no app Global da ilha. A chave é confidencial, de uso único e vale por 3 minutos.';
+      aviso.after(campo);
+      const copia = acao('Copiar chave', copiar, 'fill');
+      mount(acoes, copia, acao('Concluir', fechar));
+      copia.focus();
+      prazo = setTimeout(() => {
+        if (visivel()) fechar();
+        limpar();
+      }, 180000);
+    } catch (e) {
+      if (!visivel()) return;
+      aviso.textContent = e instanceof ApiError ? e.message : 'Não foi possível gerar a chave. Tente de novo.';
+      gerar.disabled = false;
+      gerar.removeAttribute('aria-busy');
+      gerar.textContent = 'Gerar chave';
+    }
+  }
+  modal('Conectar o Studio', aviso, acoes);
+  pop.addEventListener('close', limpar, { once: true });
+  window.addEventListener('pagehide', sair);
+  window.addEventListener('popstate', sair);
+}
+
 function mover(lista, i, delta) {
   const j = i + delta;
   if (j >= 0 && j < lista.length) [lista[i], lista[j]] = [lista[j], lista[i]];
@@ -81,7 +165,7 @@ async function pagePerfil(view, token) {
           )
         )
       );
-    if (page === 'conta')
+    if (page === 'conta') {
       view.append(
         card(
           'Contas',
@@ -114,7 +198,68 @@ async function pagePerfil(view, token) {
               )
         )
       );
-    if (page === 'conta') return;
+      const roblox = data.roblox;
+      const retorno = location.hash.match(/^#\/conta\/roblox\/(ok|erro)$/);
+      if (retorno) {
+        history.replaceState(history.state, '', '#/conta');
+        if (retorno[1] === 'ok' && roblox) toast('Conta do Roblox vinculada.');
+        else toast('Não foi possível vincular a conta do Roblox. Tente novamente.', 'error');
+      }
+      const titulo = roblox ? 'Desvincular Roblox' : 'Vincular Roblox';
+      const botao = acao(titulo, () =>
+        modal(
+          titulo + '?',
+          el(
+            'p',
+            {},
+            roblox
+              ? 'As badges do Global deixarão de aparecer na ilha para esta conta.'
+              : 'Confira a conta na tela do Roblox. Ao autorizar, você compartilha seu nome de exibição, nome de usuário, ID e avatar com o Global para mostrar suas badges na ilha.'
+          ),
+          roblox && conta('Roblox', roblox),
+          flex(
+            'acoes',
+            acao('Cancelar', () => pop.close()),
+            acao(roblox ? 'Desvincular' : 'Continuar no Roblox', confirmarRoblox, roblox ? 'danger' : 'fill')
+          )
+        )
+      );
+      async function confirmarRoblox() {
+        pop.close();
+        if (!isCurrent(token) || botao.disabled) return;
+        aguardarRoblox(botao, roblox ? 'Desvinculando…' : 'Abrindo Roblox…');
+        try {
+          if (roblox) {
+            await apiRequest(path + '/roblox', { method: 'DELETE' });
+            if (!isCurrent(token)) return;
+            toast('Conta do Roblox desvinculada.');
+            return renderRoute();
+          }
+          const { url } = await apiRequest(path + '/iniciar', { method: 'POST', body: { plataforma: 'roblox' } });
+          if (!isCurrent(token)) return;
+          const destino = new URL(url);
+          if (destino.origin !== 'https://apis.roblox.com' || destino.pathname !== '/oauth/v1/authorize')
+            throw new Error();
+          location.assign(destino.href);
+        } catch (e) {
+          if (!isCurrent(token)) return;
+          toast(e instanceof ApiError ? e.message : 'Não foi possível abrir o Roblox. Tente novamente.', 'error');
+          botao.disabled = false;
+          botao.removeAttribute('aria-busy');
+          botao.textContent = titulo;
+        }
+      }
+      const studio = data.studio && roblox && acao('Gerar chave do Studio', () => chaveStudio(token), 'fill');
+      const ilha = card(
+        'Roblox',
+        roblox ? 'Conta vinculada às suas badges do Global.' : 'Mostre suas badges do Global na ilha.',
+        roblox && conta('Roblox', roblox),
+        flex('acoes', studio, botao)
+      );
+      ilha.id = 'contaRoblox';
+      view.append(ilha);
+      return;
+    }
     const badges = new Map((data.definicoes || []).map((b) => [b.id, b]));
     const obter = (id) => badges.get(id) || { nome: rotulos[id] || id, icone: id, azul: azuis.includes(id) };
     const grupos = [true, false].map((azul) => data.badges.filter((b) => azuis.includes(b) === azul));
