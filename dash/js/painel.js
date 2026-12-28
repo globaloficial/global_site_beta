@@ -23,78 +23,6 @@ function aguardarRoblox(botao, mensagem) {
     });
 }
 
-function chaveStudio(token) {
-  const aviso = el(
-    'p',
-    { role: 'status' },
-    'O Studio vai acessar o chat Global real. Os servidores conectados verão suas mensagens, nome de exibição, usuário e avatar. Gerar outra chave encerra a sessão anterior.'
-  );
-  const campo = el('input', {
-    class: 'inp',
-    'aria-label': 'Chave do Studio',
-    readonly: true,
-    autocomplete: 'off',
-    spellcheck: 'false'
-  });
-  const fechar = () => pop.close();
-  const gerar = acao('Gerar chave', solicitar, 'fill');
-  const acoes = flex('acoes', gerar, acao('Cancelar', fechar));
-  let prazo;
-  function limpar() {
-    clearTimeout(prazo);
-    campo.value = '';
-    campo.remove();
-    window.removeEventListener('pagehide', sair);
-    window.removeEventListener('popstate', sair);
-  }
-  function sair() {
-    if (pop.contains(aviso)) fechar();
-    limpar();
-  }
-  function visivel() {
-    return isCurrent(token) && pop.open && pop.contains(aviso);
-  }
-  async function copiar() {
-    try {
-      await navigator.clipboard.writeText(campo.value);
-      if (visivel() && campo.value) aviso.textContent = 'Chave copiada. Cole no app Global da ilha. Não compartilhe.';
-    } catch {
-      if (!visivel() || !campo.value) return;
-      campo.select();
-      aviso.textContent = 'Copie a chave selecionada e cole no app Global da ilha.';
-    }
-  }
-  async function solicitar() {
-    if (!visivel() || gerar.disabled) return;
-    aguardarRoblox(gerar, 'Gerando…');
-    try {
-      const { chave } = await apiRequest('/dash/perfil/ilha', { method: 'POST', body: {} });
-      if (!visivel()) return;
-      if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(chave)) throw new Error();
-      campo.value = chave;
-      aviso.textContent = 'Cole no app Global da ilha. A chave é confidencial, de uso único e vale por 3 minutos.';
-      aviso.after(campo);
-      const copia = acao('Copiar chave', copiar, 'fill');
-      mount(acoes, copia, acao('Concluir', fechar));
-      copia.focus();
-      prazo = setTimeout(() => {
-        if (visivel()) fechar();
-        limpar();
-      }, 180000);
-    } catch (e) {
-      if (!visivel()) return;
-      aviso.textContent = e instanceof ApiError ? e.message : 'Não foi possível gerar a chave. Tente de novo.';
-      gerar.disabled = false;
-      gerar.removeAttribute('aria-busy');
-      gerar.textContent = 'Gerar chave';
-    }
-  }
-  modal('Conectar o Studio', aviso, acoes);
-  pop.addEventListener('close', limpar, { once: true });
-  window.addEventListener('pagehide', sair);
-  window.addEventListener('popstate', sair);
-}
-
 function mover(lista, i, delta) {
   const j = i + delta;
   if (j >= 0 && j < lista.length) [lista[i], lista[j]] = [lista[j], lista[i]];
@@ -249,12 +177,11 @@ async function pagePerfil(view, token) {
           botao.textContent = titulo;
         }
       }
-      const studio = data.studio && roblox && acao('Gerar chave do Studio', () => chaveStudio(token), 'fill');
       const ilha = card(
         'Roblox',
-        roblox ? 'Conta vinculada às suas badges do Global.' : 'Mostre suas badges do Global na ilha.',
+        roblox ? 'Conta vinculada às suas badges do Global.' : 'Vincule para exibir suas badges na ilha. O chat funciona sem vínculo.',
         roblox && conta('Roblox', roblox),
-        flex('acoes', studio, botao)
+        flex('acoes', botao)
       );
       ilha.id = 'contaRoblox';
       view.append(ilha);

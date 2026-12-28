@@ -507,11 +507,6 @@ function passosDaTela(automatico) {
         'Badges na ilha',
         'Vincule sua conta do Roblox para mostrar as badges do Global na ilha. Você pode desfazer o vínculo aqui.'
       );
-      botao(
-        'Gerar chave do Studio',
-        'Acesso ao chat Global',
-        'Gere uma chave de uso único e cole no app Global da ilha em até 3 minutos. Não compartilhe a chave.'
-      );
       break;
     case 'perfil':
       passo(
