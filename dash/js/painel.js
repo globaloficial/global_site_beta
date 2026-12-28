@@ -11,18 +11,6 @@ const azuis = ['developer', 'staff', 'verified'];
 const acao = (label, onclick, tipo = 'line') =>
   el('button', { type: 'button', class: 'btn btn--small btn--' + tipo, onclick }, label);
 
-function aguardarRoblox(botao, mensagem) {
-  const giro = icon('refresh');
-  botao.disabled = true;
-  botao.setAttribute('aria-busy', 'true');
-  mount(botao, giro, mensagem);
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-    giro.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
-      duration: 900,
-      iterations: Infinity
-    });
-}
-
 function mover(lista, i, delta) {
   const j = i + delta;
   if (j >= 0 && j < lista.length) [lista[i], lista[j]] = [lista[j], lista[i]];
@@ -93,7 +81,7 @@ async function pagePerfil(view, token) {
           )
         )
       );
-    if (page === 'conta') {
+    if (page === 'conta')
       view.append(
         card(
           'Contas',
@@ -126,67 +114,7 @@ async function pagePerfil(view, token) {
               )
         )
       );
-      const roblox = data.roblox;
-      const retorno = location.hash.match(/^#\/conta\/roblox\/(ok|erro)$/);
-      if (retorno) {
-        history.replaceState(history.state, '', '#/conta');
-        if (retorno[1] === 'ok' && roblox) toast('Conta do Roblox vinculada.');
-        else toast('Não foi possível vincular a conta do Roblox. Tente novamente.', 'error');
-      }
-      const titulo = roblox ? 'Desvincular Roblox' : 'Vincular Roblox';
-      const botao = acao(titulo, () =>
-        modal(
-          titulo + '?',
-          el(
-            'p',
-            {},
-            roblox
-              ? 'As badges do Global deixarão de aparecer na ilha para esta conta.'
-              : 'Confira a conta na tela do Roblox. Ao autorizar, você compartilha seu nome de exibição, nome de usuário, ID e avatar com o Global para mostrar suas badges na ilha.'
-          ),
-          roblox && conta('Roblox', roblox),
-          flex(
-            'acoes',
-            acao('Cancelar', () => pop.close()),
-            acao(roblox ? 'Desvincular' : 'Continuar no Roblox', confirmarRoblox, roblox ? 'danger' : 'fill')
-          )
-        )
-      );
-      async function confirmarRoblox() {
-        pop.close();
-        if (!isCurrent(token) || botao.disabled) return;
-        aguardarRoblox(botao, roblox ? 'Desvinculando…' : 'Abrindo Roblox…');
-        try {
-          if (roblox) {
-            await apiRequest(path + '/roblox', { method: 'DELETE' });
-            if (!isCurrent(token)) return;
-            toast('Conta do Roblox desvinculada.');
-            return renderRoute();
-          }
-          const { url } = await apiRequest(path + '/iniciar', { method: 'POST', body: { plataforma: 'roblox' } });
-          if (!isCurrent(token)) return;
-          const destino = new URL(url);
-          if (destino.origin !== 'https://apis.roblox.com' || destino.pathname !== '/oauth/v1/authorize')
-            throw new Error();
-          location.assign(destino.href);
-        } catch (e) {
-          if (!isCurrent(token)) return;
-          toast(e instanceof ApiError ? e.message : 'Não foi possível abrir o Roblox. Tente novamente.', 'error');
-          botao.disabled = false;
-          botao.removeAttribute('aria-busy');
-          botao.textContent = titulo;
-        }
-      }
-      const ilha = card(
-        'Roblox',
-        roblox ? 'Conta vinculada às suas badges do Global.' : 'Vincule para exibir suas badges na ilha. O chat funciona sem vínculo.',
-        roblox && conta('Roblox', roblox),
-        flex('acoes', botao)
-      );
-      ilha.id = 'contaRoblox';
-      view.append(ilha);
-      return;
-    }
+    if (page === 'conta') return;
     const badges = new Map((data.definicoes || []).map((b) => [b.id, b]));
     const obter = (id) => badges.get(id) || { nome: rotulos[id] || id, icone: id, azul: azuis.includes(id) };
     const grupos = [true, false].map((azul) => data.badges.filter((b) => azuis.includes(b) === azul));

@@ -502,11 +502,6 @@ function passosDaTela(automatico) {
         'Separe as contas',
         'Confira a plataforma da conta antes de confirmar que quer desvincular.'
       );
-      passo(
-        '#contaRoblox',
-        'Badges na ilha',
-        'Vincule sua conta do Roblox para mostrar as badges do Global na ilha. Você pode desfazer o vínculo aqui.'
-      );
       break;
     case 'perfil':
       passo(
